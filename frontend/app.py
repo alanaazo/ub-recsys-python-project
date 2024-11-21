@@ -1,9 +1,17 @@
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 import sqlite3
+import os
 
 app = Flask(__name__)
 app.secret_key = "your_secret_key"  # Needed for session management
 
+def table_drop(): # adding for Josh to change tables if needed
+    conn = sqlite3.connect("users.db")
+    cursor = conn.cursor()
+    cursor.execute('DROP TABLE IF EXISTS recommendations')
+    conn.commit()
+    conn.close()
+    
 # Initialize the database
 def init_db():
     conn = sqlite3.connect("users.db")
@@ -28,6 +36,16 @@ def init_db():
             FOREIGN KEY (user_id) REFERENCES users (id)
         )
     """)
+    # Create a table to store recommendations
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS recommendations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            movie TEXT NOT NULL,
+            UNIQUE(user_id, movie),
+            FOREIGN KEY (user_id) REFERENCES users (id)
+            )           
+   """)
     conn.commit()
     conn.close()
 
@@ -181,6 +199,8 @@ def recommendations():
         {"title": "Titanic", "reason": "You enjoy romantic, long movies."},
         {"title": "The Dark Knight", "reason": "You prefer thrilling action movies."},
     ]
+    movie = 'Jaws'
+    save_recommendations(user_id, movie)
     return render_template("recommendations.html", recommendations=recommendations, answers=answers)
 
 
@@ -200,7 +220,18 @@ def save_answer(user_id, question_id, answer):
     """, (user_id, question_id, answer))
     conn.commit()
     conn.close()
-
+    
+def save_recommendations(user_id, recommendations):
+    try:
+        with sqlite3.connect("users.db", timeout=5) as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+            INSERT INTO recommendations (user_id, movie) VALUES (?, ?)
+            """, (user_id, recommendations))
+            conn.commit()
+            conn.close()
+    except sqlite3.IntegrityError:
+        print(f"Duplicate recommendation for user_id={user_id}, movie='{recommendations}'")
 
 def get_last_question_index(user_id):
     conn = sqlite3.connect("users.db")
@@ -232,4 +263,4 @@ def get_answers(user_id):
 
 if __name__ == "__main__":
     init_db()
-    app.run(host="0.0.0.0", port=5001, debug=True)
+    app.run(host="0.0.0.0", port=5003, debug=True, use_reloader=False)
