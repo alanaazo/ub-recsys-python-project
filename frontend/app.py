@@ -1,233 +1,236 @@
-from flask import Flask, render_template, request, session, redirect, url_for, flash
+from flask import Flask, render_template, request, redirect, url_for, flash, session
+import sqlite3
 from datetime import datetime
 
 app = Flask(__name__)
 app.secret_key = 'supersecretkey'
-app.config['PREFERRED_URL_SCHEME'] = 'http'
 
-# In-memory user database for demonstration purposes
-users = {}
-user_preferences = {}
+
+# Database initialization
+def init_db():
+    conn = sqlite3.connect("users.db")
+    cursor = conn.cursor()
+
+    # Users table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            password TEXT NOT NULL,
+            name TEXT,
+            middle_name TEXT,
+            last_name TEXT,
+            birthday TEXT,
+            nationality TEXT,
+            quiz_completed INTEGER DEFAULT 0
+        )
+    """)
+    
+    # Quiz responses table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS quiz_responses (
+            user_id INTEGER NOT NULL,
+            question_id INTEGER NOT NULL,
+            answer TEXT NOT NULL,
+            PRIMARY KEY (user_id, question_id),
+            FOREIGN KEY (user_id) REFERENCES users (id)
+        )
+    """)
+    
+    # Recommendations table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS recommendations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            movie TEXT NOT NULL,
+            UNIQUE(user_id, movie),
+            FOREIGN KEY (user_id) REFERENCES users (id)
+        )
+    """)
+
+    conn.commit()
+    conn.close()
+
+
+# Helper functions
+def get_db_connection():
+    return sqlite3.connect("users.db")
+
 
 @app.route('/')
 def welcome():
     return render_template('welcome.html')
 
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
-    error = None
     if request.method == 'POST':
         username = request.form.get('username')
         password = request.form.get('password')
-        if username in users and users[username]['password'] == password:
-            session['username'] = username
-            if username in user_preferences:
+
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, quiz_completed FROM users WHERE username = ? AND password = ?", (username, password))
+        user = cursor.fetchone()
+        conn.close()
+
+        if user:
+            session['user_id'] = user[0]
+            if user[1]:  # Quiz completed
                 return redirect(url_for('recommendations'))
-            else:
-                return redirect(url_for('questionnaire'))
+            return redirect(url_for('questionnaire'))
         else:
-            error = "Invalid username or password. Please try again."
-    return render_template('login.html', error=error)
+            flash("Invalid username or password.", "error")
+            return redirect(url_for('login'))
+
+    return render_template('login.html')
+
 
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
-    error = None
     if request.method == 'POST':
         username = request.form.get('username')
         email = request.form.get('email')
         password = request.form.get('password')
-        if username in users:
-            error = "User already exists."
-        else:
-            users[username] = {'email': email, 'password': password}
+
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        try:
+            cursor.execute("INSERT INTO users (username, email, password) VALUES (?, ?, ?)", (username, email, password))
+            conn.commit()
+            flash("Account created successfully! Please log in.", "success")
             return redirect(url_for('login'))
-    return render_template('signup.html', error=error)
+        except sqlite3.IntegrityError:
+            flash("Username or email already exists.", "error")
+        finally:
+            conn.close()
+
+    return render_template('signup.html')
+
 
 @app.route('/forgot-password', methods=['GET', 'POST'])
 def forgot_password():
     if request.method == 'POST':
-        email = request.form.get('email')  # Get the email from the form
-        for username, info in users.items():
-            if info['email'] == email:  # Check if the email exists in the users database
-                session['reset_user'] = username  # Store the username in the session
-                return redirect(url_for('reset_password'))  # Redirect to reset password page
-        # If email is not found, display an error message
-        return render_template('forgot_password.html', error="No account found for this email.")
-    return render_template('forgot_password.html')  # Render the forgot-password page by default
+        email = request.form.get('email')
+
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM users WHERE email = ?", (email,))
+        user = cursor.fetchone()
+        conn.close()
+
+        if user:
+            session['reset_user_id'] = user[0]
+            flash("Email verified! Please reset your password.", "info")
+            return redirect(url_for('reset_password'))
+        else:
+            flash("Email not found.", "error")
+
+    return render_template('forgot_password.html')
+
+
 @app.route('/reset-password', methods=['GET', 'POST'])
 def reset_password():
-    error = None
-    if 'reset_user' not in session:
-        return redirect(url_for('login'))
+    if 'reset_user_id' not in session:
+        return redirect(url_for('forgot_password'))
+
     if request.method == 'POST':
         new_password = request.form.get('new_password')
         confirm_password = request.form.get('confirm_password')
+
         if new_password == confirm_password:
-            users[session['reset_user']]['password'] = new_password
-            session.pop('reset_user')
+            conn = get_db_connection()
+            cursor = conn.cursor()
+            cursor.execute("UPDATE users SET password = ? WHERE id = ?", (new_password, session['reset_user_id']))
+            conn.commit()
+            conn.close()
+            session.pop('reset_user_id')
+            flash("Password reset successfully!", "success")
             return redirect(url_for('login'))
         else:
-            error = "Passwords do not match. Please try again."
-    return render_template('reset_password.html', error=error)
+            flash("Passwords do not match.", "error")
+
+    return render_template('reset_password.html')
+
+
+questions = [
+    {"id": 1, "question": "What is your preferred movie duration?", "options": ["90 mins", "120 mins", "150 mins"]},
+    {"id": 2, "question": "What genre do you prefer?", "options": ["Action", "Romance", "Comedy", "Thriller", "Horror"]},
+    {"id": 3, "question": "Which actor would you like to see?", "options": ["Leonardo DiCaprio", "Scarlett Johansson", "Tom Cruise", "Meryl Streep"]},
+    {"id": 4, "question": "What vibe are you looking for?", "options": ["Exciting", "Romantic", "Chill", "Mysterious", "Scary"]}
+]
+
 
 @app.route('/questionnaire', methods=['GET', 'POST'])
 def questionnaire():
-    if 'username' not in session:
+    user_id = session.get('user_id')
+    if not user_id:
         return redirect(url_for('login'))
 
-    # Questionnaire questions and options
-    questions = [
-        "What is your preferred movie duration?",
-        "What genre do you prefer?",
-        "Which actor would you like to see?",
-        "What vibe are you looking for?"
-    ]
-    options = [
-        ["90 mins", "120 mins", "150 mins"],
-        ["Action", "Romance", "Comedy", "Thriller", "Horror"],
-        ["Leonardo DiCaprio", "Scarlett Johansson", "Tom Cruise", "Meryl Streep"],
-        ["Exciting", "Romantic", "Chill", "Mysterious", "Scary"]
-    ]
-
-    current_question = int(request.args.get('q', 0))
-    error = None
+    conn = get_db_connection()
+    cursor = conn.cursor()
 
     if request.method == 'POST':
-        # Collect ratings for each option
-        ratings = []
-        for i in range(len(options[current_question])):
-            rating = request.form.get(f'rating-{i}')
-            if rating:
-                ratings.append(rating)
-            else:
-                error = "You need to rate all options to proceed to the next question."
-                break
+        question_id = int(request.form.get('question_id'))
+        answer = request.form.get('answer')
+        cursor.execute("INSERT OR REPLACE INTO quiz_responses (user_id, question_id, answer) VALUES (?, ?, ?)", (user_id, question_id, answer))
+        conn.commit()
 
-        if not error:
-            if 'preferences' not in session:
-                session['preferences'] = []
-            session['preferences'].append(ratings)
+        next_question_index = question_id
+        if next_question_index < len(questions):
+            return render_template('questionnaire.html', question=questions[next_question_index])
+        else:
+            cursor.execute("UPDATE users SET quiz_completed = 1 WHERE id = ?", (user_id,))
+            conn.commit()
+            return redirect(url_for('recommendations'))
 
-            # Check if it's the last question
-            if current_question + 1 < len(questions):
-                return redirect(url_for('questionnaire', q=current_question + 1))
-            else:
-                user_preferences[session['username']] = session['preferences']
-                session.pop('preferences')
-                return redirect(url_for('recommendations'))
+    return render_template('questionnaire.html', question=questions[0])
 
-    return render_template(
-        'questionnaire.html',
-        question=questions[current_question],
-        options=options[current_question],
-        current_question=current_question + 1,
-        total_questions=len(questions),
-        error=error
-    )
 
 @app.route('/recommendations')
 def recommendations():
-    if 'username' not in session:
+    user_id = session.get('user_id')
+    if not user_id:
         return redirect(url_for('login'))
-    
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT answer FROM quiz_responses WHERE user_id = ?", (user_id,))
+    answers = cursor.fetchall()
+
     sample_recommendations = [
-        {
-            "title": "Inception",
-            "image": "https://m.media-amazon.com/images/M/MV5BMjExMjkwNTQ0Nl5BMl5BanBnXkFtZTcwNTY0OTk1Mw@@._V1_.jpg",
-            "description": "A mind-bending thriller by Christopher Nolan."
-        },
-        {
-            "title": "The Grand Budapest Hotel",
-            "image": "https://i.ebayimg.com/images/g/r~IAAOSwuwRYLgpm/s-l400.jpg",
-            "description": "A whimsical comedy set in a grand European hotel."
-        },
-        {
-            "title": "Interstellar",
-            "image": "https://upload.wikimedia.org/wikipedia/en/b/bc/Interstellar_film_poster.jpg",
-            "description": "A journey through space and time to save humanity."
-        }
+        {"title": "Inception", "description": "A mind-bending thriller by Christopher Nolan."},
+        {"title": "Titanic", "description": "A romantic epic by James Cameron."}
     ]
-    
-    preferences = user_preferences.get(session['username'], [])
-    return render_template('recommendations.html', recommendations=sample_recommendations)
+    conn.close()
 
+    return render_template('recommendations.html', recommendations=sample_recommendations, answers=answers)
 
-def settings():
-    if 'username' not in session:
-        return redirect(url_for('login'))
-    error = None
-    if request.method == 'POST':
-        username = session['username']
-        new_email = request.form.get('email')
-        new_username = request.form.get('username')
-        if new_username and new_username != username:
-            if new_username in users:
-                error = "Username already exists."
-            else:
-                users[new_username] = users.pop(username)
-                session['username'] = new_username
-        if new_email:
-            users[session['username']]['email'] = new_email
-        if not error:
-            return redirect(url_for('settings'))
-    return render_template('settings.html', user=users[session['username']], error=error)
 
 @app.route('/update-profile', methods=['GET', 'POST'])
 def update_profile():
-    if 'username' not in session:
+    user_id = session.get('user_id')
+    if not user_id:
         return redirect(url_for('login'))
 
-    username = session['username']
-    user = users.get(username, {})
-    error = None
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT username, email, name, middle_name, last_name, birthday, nationality FROM users WHERE id = ?", (user_id,))
+    user = cursor.fetchone()
 
     if request.method == 'POST':
-        # Retrieve form data
-        current_password = request.form.get('current_password')
-        new_username = request.form.get('username')  # Note: Field renamed to align with requirements
-        new_password = request.form.get('new_password')
-        confirm_password = request.form.get('confirm_password')
-        name = request.form.get('name', user.get('name', ''))
-        middle_name = request.form.get('middle_name', user.get('middle_name', ''))
-        last_name = request.form.get('last_name', user.get('last_name', ''))
-        birthday = request.form.get('birthday', user.get('birthday', ''))
-        nationality = request.form.get('nationality', user.get('nationality', ''))
+        username = request.form.get('username')
+        email = request.form.get('email')
+        cursor.execute("""
+            UPDATE users SET username = ?, email = ? WHERE id = ?
+        """, (username, email, user_id))
+        conn.commit()
+        flash("Profile updated successfully!", "success")
+        return redirect(url_for('recommendations'))
 
-        # Validate the current password
-        if users[username]['password'] != current_password:
-            error = "Current password is incorrect."
-        elif new_password and new_password != confirm_password:
-            error = "New passwords do not match."
-        else:
-            # Update username if it has changed
-            if new_username and new_username != username:
-                if new_username in users:
-                    error = "Username already exists."
-                else:
-                    users[new_username] = users.pop(username)
-                    session['username'] = new_username
-            
-            # Update password
-            if new_password:
-                users[session['username']]['password'] = new_password
-            
-            # Update other fields
-            users[session['username']]['name'] = name
-            users[session['username']]['middle_name'] = middle_name
-            users[session['username']]['last_name'] = last_name
-            users[session['username']]['birthday'] = birthday
-            users[session['username']]['nationality'] = nationality
-
-            if not error:
-                # Password validation pop-up
-                return redirect(url_for('recommendations'))
-
-    return render_template(
-        'update_profile.html',
-        user=user,
-        error=error,
-        current_year=datetime.now().year
-    )
+    conn.close()
+    return render_template('update_profile.html', user=user)
 
 
 @app.route('/logout')
@@ -235,5 +238,7 @@ def logout():
     session.clear()
     return redirect(url_for('welcome'))
 
+
 if __name__ == '__main__':
+    init_db()
     app.run(debug=True)
