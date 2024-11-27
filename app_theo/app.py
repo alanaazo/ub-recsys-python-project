@@ -1,24 +1,46 @@
-from flask import Flask, request, jsonify, render_template
+from flask import Flask, render_template, redirect, url_for, request, jsonify
+import requests
 
 app = Flask(__name__)
 
-# Mock recommendation function
-def recommend_movies(favorite_movie):
-    return [
-        {"title": "Inception", "poster": "poster1.jpg", "genre": "Sci-Fi"},
-        {"title": "Interstellar", "poster": "poster2.jpg", "genre": "Sci-Fi"},
-    ]
+# TMDb API Key
+TMDB_API_KEY = '5afe92b28bb338c8be9a6eaf5f68834b'
+TMDB_BASE_URL = 'https://api.themoviedb.org/3'
 
-@app.route("/")
+# Home route
+@app.route('/')
 def home():
-    return render_template("index.html")
+    return render_template('index.html')
 
-@app.route("/recommend", methods=["POST"])
-def recommend():
-    data = request.json
-    favorite_movie = data.get("favoriteMovie")
-    recommendations = recommend_movies(favorite_movie)
-    return jsonify(recommendations)
+# Movie suggestions route
+@app.route('/get-movie', methods=['POST'])
+def get_movie():
+    # Get filters from the form
+    genre = request.form.get('genre')
+    rating = request.form.get('rating')
+    year = request.form.get('year')
 
-if __name__ == "__main__":
+    # Build the query for TMDb API
+    url = f"{TMDB_BASE_URL}/discover/movie?api_key={TMDB_API_KEY}&language=en-US"
+    
+    if genre:
+        url += f"&with_genres={genre}"
+    if rating:
+        url += f"&vote_average.gte={rating}"
+    if year:
+        url += f"&primary_release_year={year}"
+    
+    # Fetch movie data
+    response = requests.get(url)
+    movies = response.json()['results']
+
+    if movies:
+        # Select a random movie from the filtered list
+        movie = movies[0]  # You can randomly pick a movie here
+        return render_template('movie.html', movie=movie)
+    else:
+        return render_template('index.html', message="No movies found with the given filters.")
+
+# Run the Flask app
+if __name__ == '__main__':
     app.run(debug=True)
