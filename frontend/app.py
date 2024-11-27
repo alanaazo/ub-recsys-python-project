@@ -3,7 +3,7 @@ from datetime import datetime
 
 app = Flask(__name__)
 app.secret_key = 'supersecretkey'
-app.config['PREFERRED_URL_SCHEME'] = 'http'
+app.config['PREFERRED_URL_SCHEME'] = 'https'
 
 # In-memory user database for demonstration purposes
 users = {}
@@ -237,3 +237,4 @@ def logout():
 
 if __name__ == '__main__':
     app.run(debug=True)
+    use_reloader=False
