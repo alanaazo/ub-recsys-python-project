@@ -1,5 +1,7 @@
 from flask import Flask, render_template, request, session, redirect, url_for, flash
 from datetime import datetime
+from backend import get_recommendations_for_user
+import pandas as pd
 
 app = Flask(__name__)
 app.secret_key = 'supersecretkey'
@@ -127,6 +129,28 @@ def questionnaire():
 
 @app.route('/recommendations')
 def recommendations():
+
+    # here we also need to add a way of retreiving info from the session['preferences'] variable to filter out the potential movies - sprint 3 for sure
+
+    try:
+        # Get recommendations
+        recommendations = get_recommendations_for_user(
+            user_id="", # user id from our database - database should also include movie ids and ratings
+            num_recommendations=5,
+            data_folder= "" # our database should be in this folder - look at the backend.py file to know what CSV it is taking now and what kind of data we need to have specifically in here
+        )
+        
+        # Display recommendations
+        print("\nTop Recommendations:")
+        print("===================")
+        pd.set_option('display.max_columns', None)
+        pd.set_option('display.width', None)
+        print(recommendations)
+        
+    except Exception as e:
+        print(f"Error: {str(e)}")
+
+
     if 'username' not in session:
         return redirect(url_for('login'))
     
