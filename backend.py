@@ -1,9 +1,9 @@
 import torch
 import numpy as np
 import pandas as pd
-from model.spotlight.cross_validation import random_train_test_split
-from model.spotlight.factorization.explicit import ExplicitFactorizationModel
-from model.spotlight.interactions import Interactions
+from spotlight.cross_validation import random_train_test_split
+from spotlight.factorization.explicit import ExplicitFactorizationModel
+from spotlight.interactions import Interactions
 
 def load_data(movies_path, ratings_path, tags_path):
     """
