@@ -46,22 +46,8 @@
         }
 
         .option {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
             margin-bottom: 15px;
-        }
-
-        .star-rating {
-            display: flex;
-            flex-direction: row; /* Ensure stars are left-to-right */
-        }
-
-        .star-rating label {
-            font-size: 1.5rem;
-            color: gray;
-            cursor: pointer;
-            transition: color 0.3s;
+            text-align: left;
         }
 
         /* Error message styling */
@@ -85,45 +71,19 @@
         .questionnaire-container button:hover {
             background-color: darkred;
         }
+
+        /* Style for radio buttons and dropdown */
+        .option input[type="radio"] {
+            margin-right: 10px;
+        }
+
+        .option select {
+            padding: 5px;
+            border-radius: 5px;
+            border: none;
+            font-size: 1rem;
+        }
     </style>
-    <script>
-        // JavaScript to handle hover and click for stars
-        function highlightStars(event, optionIndex, isClick) {
-            const starRating = document.querySelectorAll(`.star-rating[data-option="${optionIndex}"] label`);
-            const value = parseInt(event.target.getAttribute('data-value'));
-
-            // Reset all stars
-            starRating.forEach(label => {
-                label.style.color = "gray";
-            });
-
-            // Highlight selected stars
-            for (let i = 0; i < value; i++) {
-                starRating[i].style.color = "gold";
-            }
-
-            // Only update the hidden input on a click
-            if (isClick) {
-                document.getElementById(`rating-${optionIndex}`).value = value;
-            }
-        }
-
-        // Reset stars to the clicked state when not hovering
-        function resetStars(optionIndex) {
-            const starRating = document.querySelectorAll(`.star-rating[data-option="${optionIndex}"] label`);
-            const value = parseInt(document.getElementById(`rating-${optionIndex}`).value);
-
-            // Reset all stars
-            starRating.forEach(label => {
-                label.style.color = "gray";
-            });
-
-            // Highlight only up to the selected rating
-            for (let i = 0; i < value; i++) {
-                starRating[i].style.color = "gold";
-            }
-        }
-    </script>
 </head>
 <body>
     <header>
@@ -131,37 +91,31 @@
     </header>
 
     <div class="questionnaire-container">
-        <h1>Question {{ current_question }} of {{ total_questions }}</h1>
+        <h1>Question {{ question_number }} of {{ total_questions }}</h1>
         <p>{{ question }}</p>
         {% if error %}
         <div class="error-message">{{ error }}</div>
         {% endif %}
-        <form method="POST">
-            {% for option in options %}
-            <div class="option">
-                <p>{{ option }}</p>
-                <div class="star-rating" data-option="{{ loop.index0 }}">
-                    <!-- Left-to-right order with custom data-value attributes -->
-                    <label data-value="1" onmouseover="highlightStars(event, {{ loop.index0 }}, false)" 
-                           onclick="highlightStars(event, {{ loop.index0 }}, true)" 
-                           onmouseout="resetStars({{ loop.index0 }})">&#9733;</label>
-                    <label data-value="2" onmouseover="highlightStars(event, {{ loop.index0 }}, false)" 
-                           onclick="highlightStars(event, {{ loop.index0 }}, true)" 
-                           onmouseout="resetStars({{ loop.index0 }})">&#9733;</label>
-                    <label data-value="3" onmouseover="highlightStars(event, {{ loop.index0 }}, false)" 
-                           onclick="highlightStars(event, {{ loop.index0 }}, true)" 
-                           onmouseout="resetStars({{ loop.index0 }})">&#9733;</label>
-                    <label data-value="4" onmouseover="highlightStars(event, {{ loop.index0 }}, false)" 
-                           onclick="highlightStars(event, {{ loop.index0 }}, true)" 
-                           onmouseout="resetStars({{ loop.index0 }})">&#9733;</label>
-                    <label data-value="5" onmouseover="highlightStars(event, {{ loop.index0 }}, false)" 
-                           onclick="highlightStars(event, {{ loop.index0 }}, true)" 
-                           onmouseout="resetStars({{ loop.index0 }})">&#9733;</label>
+        <form method="POST" action="{{ url_for('questionnaire', q=question_number) }}">
+            {% if question_type == 'radio' %}
+                {% for option in options %}
+                <div class="option">
+                    <label>
+                        <input type="radio" name="response" value="{{ option }}"
+                        {% if existing_answer == option %}checked{% endif %}>
+                        {{ option }}
+                    </label>
                 </div>
-                <!-- Hidden input to store the selected rating -->
-                <input type="hidden" id="rating-{{ loop.index0 }}" name="rating-{{ loop.index0 }}" value="0">
-            </div>
-            {% endfor %}
+                {% endfor %}
+            {% elif question_type == 'dropdown' %}
+                <div class="option">
+                    <select name="response" required>
+                        {% for option in options %}
+                        <option value="{{ option }}" {% if existing_answer == option %}selected{% endif %}>{{ option }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            {% endif %}
             <button type="submit">Next</button>
         </form>
     </div>
