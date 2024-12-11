@@ -19,7 +19,7 @@ def get_movie():
     genre = request.form.get('genre')
     rating = request.form.get('rating')
     year = request.form.get('year')
-    runtime = request.form.get('runtime')
+    #runtime = request.form.get('runtime')
 
     # Build the query for TMDb API
     url = f"{TMDB_BASE_URL}/discover/movie?api_key={TMDB_API_KEY}&language=en-US"
@@ -30,8 +30,8 @@ def get_movie():
         url += f"&vote_average.gte={rating}"
     if year:
         url += f"&primary_release_year={year}"
-    if runtime:
-        url += f"&runtime={runtime}"
+    #if runtime:
+   #     url += f"&runtime={runtime}"
 
     # Fetch movie data
     response = requests.get(url)
