@@ -178,6 +178,8 @@
         }
     </style>
     <script>
+        console.log("JavaScript loaded successfully!");
+
         document.addEventListener('DOMContentLoaded', () => {
             // Handle hover and click for star ratings
             const starRatings = document.querySelectorAll('.star-rating');
@@ -226,7 +228,7 @@
                 });
             });
 
-            // Handle form submission
+/*             // Handle form submission
             document.querySelector('form').addEventListener('submit', function(event) {
                 // Collect all ratings
                 const ratings = [];
@@ -241,7 +243,55 @@
                     alert('Please rate at least 5 movies.');
                     event.preventDefault();
                 }
+            }); */
+
+            document.querySelector('form').addEventListener('submit', function(event) {
+                event.preventDefault(); // Prevent default form submission
+
+                const ratings = [];
+                const starContainers = document.querySelectorAll('.star-rating');
+                starContainers.forEach(container => {
+                    const movieId = container.getAttribute('data-movie-id'); // Correctly capture movieId
+                    const selectedRating = container.querySelector('input[type="radio"]:checked'); // Get checked star
+                    if (selectedRating) {
+                        ratings.push({
+                            movieId: parseInt(movieId),
+                            rating: parseInt(selectedRating.value)
+                        });
+                    }
+                });
+
+                console.log("Collected ratings:", ratings); // Debugging
+                if (ratings.length < 5) {
+                    alert('Please rate at least 5 movies before submitting.');
+                    return;
+                }
+
+                // Send ratings to the server
+                fetch('/submit_ratings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ratings: ratings })
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    alert('Ratings saved successfully!');
+                    console.log('Server response:', data);
+                })
+                .catch(error => {
+                    console.error('Error saving ratings:', error);
+                    alert('Failed to save ratings. Please try again.');
+                });
             });
+
+
+
+
 
             // Handle search functionality
             document.getElementById('search-button').addEventListener('click', () => {
@@ -294,8 +344,49 @@
                     });
             });
 
+/*             
+            document.querySelector('form').addEventListener('submit', function(event) {
+                event.preventDefault(); // Prevent default form submission
+
+                // Collect ratings
+                const ratings = [];
+                const ratingInputs = document.querySelectorAll('input[type="radio"]:checked');
+                ratingInputs.forEach(input => {
+                    const movieId = input.name.split('-')[1]; // Extract movieId from the input name
+                    const rating = input.value; // Get the rating value
+                    ratings.push({ movieId: parseInt(movieId), rating: parseInt(rating) });
+                });
+
+                if (ratings.length < 5) {
+                    alert('Please rate at least 5 movies before submitting.');
+                    return;
+                }
+
+                // Send ratings to the server
+                fetch('/submit_ratings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ratings: ratings })
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    alert('Ratings saved successfully!');
+                    console.log('Server response:', data);
+                })
+                .catch(error => {
+                    console.error('Error saving ratings:', error);
+                    alert('Failed to save ratings. Please try again.');
+                });
+            });
+ */
+
             // Handle reload functionality
-            document.getElementById('reload-button').addEventListener('click', () => {
+            /* document.getElementById('reload-button').addEventListener('click', () => {
                 fetch('/reload_movies')
                     .then(response => response.json())
                     .then(data => {
@@ -340,7 +431,70 @@
                         // Re-attach event listeners to new stars
                         // No additional listeners needed as they are already handled
                     });
+            }); */
+
+            document.getElementById('reload-button').addEventListener('click', () => {
+    // Fetch movies from the backend
+    fetch('/reload_movies')
+        .then(response => {
+            // Check if the response is okay
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            // Reference the movie list container
+            const movieList = document.getElementById('movie-list');
+            movieList.innerHTML = ''; // Clear existing content
+
+            if (data.length === 0) {
+                // Handle case when no movies are returned
+                movieList.innerHTML = '<p>No movies available.</p>';
+                return;
+            }
+
+            // Loop through the movies and display them
+            data.forEach(movie => {
+                const movieItem = document.createElement('div');
+                movieItem.className = 'movie-item';
+
+                const title = document.createElement('span');
+                title.textContent = movie.title;
+
+                const starRating = document.createElement('div');
+                starRating.className = 'star-rating';
+                starRating.setAttribute('data-movie-id', movie.movieId);
+
+                for (let i = 1; i <= 5; i++) {
+                    const radio = document.createElement('input');
+                    radio.type = 'radio';
+                    radio.id = `star${i}-${movie.movieId}`;
+                    radio.name = `rating-${movie.movieId}`;
+                    radio.value = i;
+
+                    const label = document.createElement('label');
+                    label.htmlFor = `star${i}-${movie.movieId}`;
+                    label.className = 'star';
+                    label.innerHTML = '&#9733;'; // Star symbol
+
+                    starRating.appendChild(radio);
+                    starRating.appendChild(label);
+                }
+
+                movieItem.appendChild(title);
+                movieItem.appendChild(starRating);
+                movieList.appendChild(movieItem);
             });
+        })
+        .catch(error => {
+            // Handle network or server errors
+            console.error('Error reloading movies:', error);
+            const movieList = document.getElementById('movie-list');
+            movieList.innerHTML = '<p>Failed to reload movies. Please try again later.</p>';
+        });
+});
+
         });
     </script>
 </head>
@@ -371,12 +525,12 @@
                     <input type="text" id="search-bar" placeholder="Search for movies...">
                     <button type="button" id="search-button">Search</button>
                 </div>
-                <div class="movie-list" id="movie-list">
+<!--                 <div class="movie-list" id="movie-list">
                     {% for movie in movies %}
                     <div class="movie-item">
-                        <span>{{ movie[1] }}</span>
+                        <span> {{ movie[1] }}</span>
                         <div class="star-rating" data-movie-id="{{ movie[0] }}">
-                            {% for i in range(1, 6) %} <!-- Left to right -->
+                            {% for i in range(1, 6) %} 
                             <input type="radio" id="star{{ i }}-{{ movie[0] }}" name="rating-{{ movie[0] }}" value="{{ i }}">
                             <label for="star{{ i }}-{{ movie[0] }}" class="star">&#9733;</label>
                             {% endfor %}
@@ -384,6 +538,27 @@
                     </div>
                     {% endfor %}
                 </div>
+ -->
+                <div class="movie-list" id="movie-list">
+                    {% for movie in movies %}
+                    <div class="movie-item">
+                        <span>{{ movie['title'] }}</span>
+                        <div class="star-rating" data-movie-id="{{ movie['movieId'] }}">
+                            {% for i in range(1, 6) %}
+                            <input
+                                type="radio"
+                                id="star{{ i }}-{{ movie['movieId'] }}" <!-- Unique ID -->
+                                name="rating-{{ movie['movieId'] }}" <!-- Group stars by movie -->
+                                value="{{ i }}"
+                            >
+                            <label for="star{{ i }}-{{ movie['movieId'] }}" class="star">&#9733;</label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+
+
                 <button type="button" id="reload-button">Reload Movies</button>
             </div>
             

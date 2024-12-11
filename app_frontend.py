@@ -5,6 +5,7 @@ import pandas as pd
 import sqlite3
 import os
 import random
+import csv
 
 # Initialize Flask app
 app = Flask(__name__)
@@ -137,6 +138,10 @@ def get_random_movies(n=20):
     cursor.execute("SELECT movieId, title FROM movies")
     all_movies = cursor.fetchall()
     conn.close()
+
+    movies = [{"movieId": row[0], "title": row[1]} for row in all_movies]
+
+
     if len(all_movies) <= n:
         return all_movies
     return random.sample(all_movies, n)
@@ -199,6 +204,9 @@ def welcome():
 
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
+    movies = get_random_movies()
+    print("Movies passed to signup template:", movies)
+
     error = None
     if request.method == 'POST':
         username = request.form.get('username', '').strip()
@@ -599,7 +607,7 @@ def recommendations():
         recommendations = get_recommendations_for_user(
             user_id=user_id,
             num_recommendations=5,
-            data_folder="/path/to/your/frontend/"  # Update this path accordingly
+            data_folder="/data"     #"/path/to/your/frontend/"  # Update this path accordingly
         )
         
         # Debug: Print recommendations
@@ -695,6 +703,8 @@ def ratings():
     return render_template('ratings.html', movies=movies, ratings=user_ratings)
 
 
+
+
 def get_user_ratings(user_id):
     """
     Fetch existing ratings for the user.
@@ -728,7 +738,48 @@ def search_movies():
     movies = [{'movieId': movie[0], 'title': movie[1]} for movie in results]
     return jsonify(movies)
 
-@app.route('/reload_movies')
+def get_movies_from_csv():
+    try:
+        # Adjust the path if necessary
+        file_path = 'data/movies.csv'
+
+        # Read the CSV file
+        df = pd.read_csv(file_path)
+
+        # Ensure the file contains the required columns
+        if 'movieId' not in df.columns or 'title' not in df.columns:
+            raise ValueError("CSV file must contain 'movieId' and 'title' columns")
+
+        # Convert to a list of dictionaries
+        movies = df[['movieId', 'title']].to_dict(orient='records')
+
+        print("Movies fetched from CSV:", movies)  # Debugging log
+        return movies
+    except FileNotFoundError:
+        print(f"Error: File not found at {file_path}")
+        raise
+    except Exception as e:
+        print(f"Error reading movies.csv: {str(e)}")
+        raise
+
+def get_movies_from_database():
+    try:
+        # Connect to the database (e.g., SQLite)
+        conn = sqlite3.connect('data/movies.db')  # Adjust path as needed
+        cursor = conn.cursor()
+
+        # Fetch movies
+        cursor.execute("SELECT movieId, title FROM movies")  # Replace with your table name
+        movies = [{"movieId": row[0], "title": row[1]} for row in cursor.fetchall()]
+
+        conn.close()  # Close the connection
+        print("Fetched movies:", movies)  # Debugging log
+        return movies
+    except Exception as e:
+        print(f"Error fetching movies: {str(e)}")  # Log the error
+        raise
+
+""" @app.route('/reload_movies')
 def reload_movies():
     # Fetch a new set of random movies
     movies = get_random_movies()
@@ -741,7 +792,70 @@ def reload_movies():
         movie_id, title = movie
         rating = user_ratings.get(movie_id, 0)
         movie_data.append({'movieId': movie_id, 'title': title, 'rating': rating})
-    return jsonify(movie_data)
+    return jsonify(movie_data)  """
+ 
+
+""" @app.route('/reload_movies', methods=['GET'])
+def reload_movies():
+    # Fetch movies from the database or other source
+    try:
+        movies = get_movies_from_database()  # Replace with your actual function
+        if not movies:
+            print("No movies found to reload")  # Debugging log
+            return jsonify([])  # Return an empty list if no movies are found
+        return jsonify(movies)  # Return the list of movies as JSON
+    except Exception as e:
+        print(f"Error reloading movies: {str(e)}")
+        return jsonify({"error": "Could not reload movies"}), 500  """
+
+""" @app.route('/reload_movies', methods=['GET'])
+def reload_movies():
+    try:
+        movies = get_movies_from_csv()  # Fetch movies from CSV
+        if not movies:
+            print("No movies found in CSV")
+            return jsonify([])  # Return an empty list if no movies found
+        return jsonify(movies)  # Return the list of movies as JSON
+    except Exception as e:
+        print(f"Error in /reload_movies: {str(e)}")
+        return jsonify({"error": "Could not reload movies"}), 500 """
+    
+@app.route('/reload_movies', methods=['GET'])
+def get_movies_from_csv():
+    try:
+        file_path = 'data/movies.csv'
+
+        # Read the CSV file
+        df = pd.read_csv(file_path)
+
+        # Normalize column names to lowercase
+        df.columns = df.columns.str.strip().str.lower()
+
+        # Ensure the required columns exist
+        if 'movieid' not in df.columns or 'title' not in df.columns:
+            raise ValueError("CSV file must contain 'movieId' and 'title' columns")
+
+        # Select 20 random movies
+        random_movies = df[['movieid', 'title']].sample(n=20, random_state=None)
+
+        # Convert to a list of dictionaries
+        movies = random_movies.to_dict(orient='records')
+
+        print(f"Random movies fetched: {movies}")  # Debugging log
+        return movies
+    except Exception as e:
+        print(f"Error in get_movies_from_csv: {str(e)}")
+        raise
+
+
+
+"""
+@app.route('/reload_movies', methods=['GET'])
+def reload_movies():
+    return jsonify([
+        {"movieId": 1, "title": "Inception"},
+        {"movieId": 2, "title": "The Dark Knight"}
+    ]) """
 
 @app.route('/update-profile', methods=['GET', 'POST'])
 def update_profile():
@@ -864,7 +978,61 @@ def logout():
     flash("You have been logged out.")
     return redirect(url_for('welcome'))
 
+from flask import request, jsonify
+import csv
+
+""" @app.route('/submit_ratings', methods=['POST'])
+def submit_ratings():
+    try:
+        # Get the ratings from the request
+        data = request.get_json()
+        ratings = data.get('ratings', [])
+
+        # Validate the input
+        if not ratings or not isinstance(ratings, list):
+            return jsonify({"error": "Invalid ratings format"}), 400
+
+        # Append ratings to a CSV file
+        file_path = 'data/ratings.csv'
+        with open(file_path, 'a', newline='') as file:
+            writer = csv.writer(file)
+            for rating in ratings:
+                writer.writerow([rating['movieId'], rating['rating']])
+
+        print(f"Saved ratings: {ratings}")
+        return jsonify({"message": "Ratings saved successfully"})
+    except Exception as e:
+        print(f"Error saving ratings: {str(e)}")
+        return jsonify({"error": "Could not save ratings"}), 500 """
+
+
+
+@app.route('/submit_ratings', methods=['POST'])
+def submit_ratings():
+    try:
+        data = request.get_json()
+        ratings = data.get('ratings', [])
+
+        if not ratings or not isinstance(ratings, list):
+            return jsonify({"error": "Invalid ratings format"}), 400
+
+        # Save ratings to a CSV file
+        file_path = 'data/ratings.csv'
+        with open(file_path, 'a', newline='') as file:
+            writer = csv.writer(file)
+            for rating in ratings:
+                writer.writerow([rating['movieId'], rating['rating']])
+
+        print(f"Saved ratings: {ratings}")
+        return jsonify({"message": "Ratings saved successfully"})
+    except Exception as e:
+        print(f"Error saving ratings: {str(e)}")
+        return jsonify({"error": "Could not save ratings"}), 500
+
+
 # Run the application
 if __name__ == '__main__':
     init_db()
     app.run(debug=True, use_reloader=False)
+    #app.run(host='0.0.0.0', port=8000)
+

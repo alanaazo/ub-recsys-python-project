@@ -221,6 +221,21 @@ def get_user_predictions(user_id, num_predictions=10, model=None, movies_df=None
     
     return recommendations
 
+@app.route('/reload_movies', methods=['GET'])
+def reload_movies():
+    try:
+        print("Reload movies endpoint hit")  # Debugging log
+        movies = get_movies_from_database()  # Replace with your actual logic
+        print("Fetched movies:", movies)  # Debugging log
+        if not movies:
+            print("No movies found")  # Debugging log
+            return jsonify([])  # Return an empty list if no movies are found
+        return jsonify(movies)
+    except Exception as e:
+        print(f"Error in /reload_movies: {str(e)}")  # Debugging log
+        return jsonify({"error": "Could not reload movies"}), 500
+
+
 def get_recommendations_for_user(user_id, num_recommendations=10, data_folder="./"):
     """
     End-to-end function to get recommendations for a user
