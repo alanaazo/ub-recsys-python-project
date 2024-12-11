@@ -110,6 +110,39 @@
         .edit-link:hover {
             color: lightgray;
         }
+
+        <style>
+    .user-ratings-section {
+        margin-top: 30px;
+        background-color: rgba(0, 0, 0, 0.85);
+        padding: 20px;
+        border-radius: 10px;
+        color: white;
+        text-align: left;
+    }
+
+    .user-ratings-section h2 {
+        margin-bottom: 15px;
+        font-size: 1.5rem;
+    }
+
+    .user-ratings-section ul {
+        list-style-type: none;
+        padding: 0;
+    }
+
+    .user-ratings-section li {
+        margin-bottom: 10px;
+        padding: 10px;
+        background-color: rgba(255, 255, 255, 0.1);
+        border-radius: 5px;
+    }
+
+    .user-ratings-section li:last-child {
+        margin-bottom: 0;
+    }
+</style>
+
     </style>
 </head>
 <body>
@@ -127,6 +160,14 @@
         </div>
         <button class="arrow right" onclick="scrollCarousel(1)">&#8250;</button>
     </div>
+
+    <div class="user-ratings-section">
+        <h2>Your Rated Movies</h2>
+        <div id="user-ratings">
+            <p>Loading your ratings...</p>
+        </div>
+    </div>
+
     <a href="/questionnaire" class="edit-link">Edit Quiz Answers</a>
 
     <script>
@@ -149,8 +190,48 @@
 
             // Translate the carousel
             const offset = -currentIndex * cardWidth;
-            carousel.style.transform = `translateX(${offset}px)`;
+            carousel.style.transform = `trans
+            lateX(${offset}px)`;
         }
+
+        document.addEventListener('DOMContentLoaded', () => {
+        // Fetch user ratings when the page loads
+        fetch('/user_ratings')
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('Failed to fetch user ratings.');
+                }
+                return response.json();
+            })
+            .then(data => {
+                const ratingsContainer = document.getElementById('user-ratings');
+                ratingsContainer.innerHTML = ''; // Clear loading message
+
+                if (data.error) {
+                    ratingsContainer.innerHTML = `<p>${data.error}</p>`;
+                    return;
+                }
+
+                if (data.length === 0) {
+                    ratingsContainer.innerHTML = '<p>You have not rated any movies yet.</p>';
+                    return;
+                }
+
+                // Create a list of rated movies
+                const list = document.createElement('ul');
+                data.forEach(rating => {
+                    const listItem = document.createElement('li');
+                    listItem.textContent = `${rating.title} - ${rating.rating} stars`;
+                    list.appendChild(listItem);
+                });
+                ratingsContainer.appendChild(list);
+            })
+            .catch(error => {
+                console.error('Error fetching user ratings:', error);
+                const ratingsContainer = document.getElementById('user-ratings');
+                ratingsContainer.innerHTML = '<p>Failed to load your ratings. Please try again later.</p>';
+            });
+    });
     </script>
 </body>
 </html>

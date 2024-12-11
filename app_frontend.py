@@ -721,6 +721,34 @@ def get_user_ratings(user_id):
         print(f"Error fetching user ratings: {e}")
         return {}
 
+@app.route('/user_ratings', methods=['GET'])
+def user_ratings():
+    if 'user_id' not in session:
+        return jsonify({"error": "User not logged in"}), 401
+
+    user_id = session['user_id']
+    try:
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
+        
+        # Fetch movies and ratings for the user
+        cursor.execute("""
+            SELECT m.title, r.rating 
+            FROM ratings r 
+            JOIN movies m ON r.movie_id = m.movieId
+            WHERE r.user_id = ?
+        """, (user_id,))
+        results = cursor.fetchall()
+        conn.close()
+
+        # Format results into a list of dictionaries
+        user_ratings = [{"title": row[0], "rating": row[1]} for row in results]
+        return jsonify(user_ratings)
+    except Exception as e:
+        print(f"Error fetching user ratings: {e}")
+        return jsonify({"error": "Could not fetch user ratings"}), 500
+
+
 @app.route('/search_movies')
 def search_movies():
     query = request.args.get('q', '').strip()
